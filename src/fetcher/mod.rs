@@ -1,5 +1,9 @@
 mod bitbucket;
+mod builtin_closure;
 mod builtin_git;
+mod builtin_tarball;
+mod builtin_tree;
+mod builtin_url;
 mod crates_io;
 mod git;
 mod gitea;
@@ -22,7 +26,11 @@ use std::io::Write;
 use enum_dispatch::enum_dispatch;
 use eyre::Result;
 
+
+
 pub use self::{
+    builtin_closure::BuiltinsFetchClosure, builtin_tarball::BuiltinsFetchTarball,
+    builtin_tree::{BuiltinsFetchTree, TreeType}, builtin_url::BuiltinsFetchurl,
     bitbucket::FetchFromBitbucket, builtin_git::BuiltinsFetchGit, crates_io::FetchCrate,
     git::Fetchgit, gitea::FetchFromGitea, github::FetchFromGitHub, gitiles::FetchFromGitiles,
     gitlab::FetchFromGitLab, hex::FetchHex, hg::Fetchhg, patch::Fetchpatch, patch2::Fetchpatch2,
@@ -44,7 +52,11 @@ pub trait Fetcher<'a> {
 
 #[enum_dispatch(Fetcher)]
 pub enum FetcherDispatch<'a> {
+    BuiltinsFetchClosure(BuiltinsFetchClosure),
     BuiltinsFetchGit(BuiltinsFetchGit),
+    BuiltinsFetchTarball(BuiltinsFetchTarball),
+    BuiltinsFetchTree(BuiltinsFetchTree),
+    BuiltinsFetchurl(BuiltinsFetchurl),
     FetchCrate(FetchCrate),
     FetchFromBitbucket(FetchFromBitbucket),
     FetchFromGitHub(FetchFromGitHub<'a>),

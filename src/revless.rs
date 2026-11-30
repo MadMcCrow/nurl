@@ -8,6 +8,8 @@ use crate::{Url, config::FetcherConfig, fetcher::Fetcher, prefetch::fod_prefetch
 pub trait RevlessFetcher {
     const NAME: &'static str;
 
+    const HASH_KEY: &'static str = "hash";
+
     fn fetch(&self, url: &Url, cfg: &FetcherConfig) -> Result<String>;
 
     fn fetch_fod(&self, url: &Url, cfg: &FetcherConfig) -> Result<String> {
@@ -47,10 +49,10 @@ impl<'a, T: RevlessFetcher> Fetcher<'a> for T {
             writeln!(out, r#"{indent}  url = "{url}";"#)?;
         }
 
-        if let Some(hash) = cfg.overwrites.remove("hash") {
-            writeln!(out, "{indent}  {hash} = {hash};")?;
+        if let Some(hash) = cfg.overwrites.remove(Self::HASH_KEY) {
+            writeln!(out, "{indent}  {} = {hash};", Self::HASH_KEY)?;
         } else {
-            writeln!(out, r#"{indent}  hash = "{hash}";"#)?;
+            writeln!(out, r#"{indent}  {} = "{hash}";"#, Self::HASH_KEY)?;
         }
 
         cfg.write_nix_args(out, &indent)?;
@@ -76,11 +78,8 @@ impl<'a, T: RevlessFetcher> Fetcher<'a> for T {
         }
 
         let hash = self.fetch(url, &cfg)?;
-
-        let mut fetcher_args = json!({
-            "url": url.as_str(),
-            "hash": hash,
-        });
+        let mut fetcher_args = json!({ "url": url.as_str() });
+        fetcher_args[Self::HASH_KEY] = json!(hash);
 
         cfg.extend_fetcher_args(&mut fetcher_args, "");
 

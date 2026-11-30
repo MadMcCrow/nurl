@@ -28,6 +28,11 @@ pub struct Opts {
     #[arg(short = 'F', long, default_value = "fetchgit")]
     pub fallback: FetcherFunction,
 
+    /// Only generate from builtins fetchers
+    /// (fetchTarball, fetchUrl, fetchTree, fetchClosure)
+    #[arg(long)]
+    pub only_builtins: bool,
+
     /// Path to nixpkgs (in nix)
     #[arg(short, long, default_value = "<nixpkgs>")]
     pub nixpkgs: String,
@@ -120,6 +125,14 @@ pub struct Opts {
 pub enum FetcherFunction {
     #[clap(name = "builtins.fetchGit")]
     BuiltinsFetchGit,
+    #[clap(name = "builtins.fetchClosure")]
+    BuiltinsFetchClosure,
+    #[clap(name = "builtins.fetchTarball")]
+    BuiltinsFetchTarball,
+    #[clap(name = "builtins.fetchTree")]
+    BuiltinsFetchTree,
+    #[clap(name = "builtins.fetchurl")]
+    BuiltinsFetchurl,
     FetchCrate,
     FetchFromBitbucket,
     FetchFromGitHub,
@@ -137,4 +150,18 @@ pub enum FetcherFunction {
     Fetchsvn,
     Fetchurl,
     Fetchzip,
+}
+
+impl FetcherFunction {
+    #[allow(dead_code)] // build.rs includes this file
+    pub fn is_builtin(self) -> bool {
+        matches!(
+            self,
+            Self::BuiltinsFetchClosure
+                | Self::BuiltinsFetchGit
+                | Self::BuiltinsFetchTarball
+                | Self::BuiltinsFetchTree
+                | Self::BuiltinsFetchurl
+        )
+    }
 }

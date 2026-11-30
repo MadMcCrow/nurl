@@ -20,7 +20,9 @@ use crate::{
     cli::{FetcherFunction, Opts},
     config::FetcherConfig,
     fetcher::{
-        BuiltinsFetchGit, FetchCrate, FetchFromBitbucket, FetchFromGitHub, FetchFromGitLab,
+        BuiltinsFetchClosure, BuiltinsFetchGit, BuiltinsFetchTarball, BuiltinsFetchTree,
+        BuiltinsFetchurl, TreeType,
+        FetchCrate, FetchFromBitbucket, FetchFromGitHub, FetchFromGitLab,
         FetchFromGitea, FetchFromGitiles, FetchFromRepoOrCz, FetchFromSourcehut, FetchHex,
         FetchPypi, Fetcher, FetcherDispatch, Fetchgit, Fetchhg, Fetchpatch, Fetchpatch2, Fetchsvn,
         Fetchurl, Fetchzip,
@@ -85,9 +87,7 @@ pub fn nurl_impl(opts: Opts, out: &mut impl Write, terminal : bool) -> Result<()
     if opts.list_fetchers || opts.list_possible_fetchers {
         let fetchers = FetcherFunction::value_variants()
             .iter()
-            .filter(|fetcher| {
-                opts.list_fetchers || !matches!(fetcher, FetcherFunction::BuiltinsFetchGit)
-            })
+            .filter(|fetcher| opts.list_fetchers || !fetcher.is_builtin())
             .filter_map(ValueEnum::to_possible_value);
 
         if let Some(sep) = opts.list_sep {
@@ -112,7 +112,27 @@ pub fn nurl_impl(opts: Opts, out: &mut impl Write, terminal : bool) -> Result<()
     let path = path.strip_prefix('/').unwrap_or(path);
     let path = path.split_once('?').map_or(path, |(path, _)| path);
 
+    let only_builtins = opts.only_builtins;
+
     let fetcher: FetcherDispatch = match (opts.fetcher, url.host(), &url.scheme) {
+        // builtins support
+        (Some(f), ..) if only_builtins && !f.is_builtin() => {
+            bail!("--only-builtins is incompatible with --fetcher {f:?}");
+        }
+        (None, host, _) if only_builtins => builtin_for_url(host, path)?,
+
+        (Some(FetcherFunction::BuiltinsFetchClosure), ..) => BuiltinsFetchClosure.into(),
+        (Some(FetcherFunction::BuiltinsFetchTarball), ..) => BuiltinsFetchTarball.into(),
+        (Some(FetcherFunction::BuiltinsFetchurl), ..) => BuiltinsFetchurl.into(),
+        (Some(FetcherFunction::BuiltinsFetchTree), host, _) => BuiltinsFetchTree(if is_archive(path) {
+            TreeType::Tarball
+        } else if host == Some("github.com") {
+            TreeType::GitHub
+        } else {
+            TreeType::Git
+        })
+        .into(),
+
         // high priority
 
         // prefer fetchpatch over fetchpatch2: https://github.com/NixOS/nixpkgs/issues/257446
@@ -237,7 +257,13 @@ pub fn nurl_impl(opts: Opts, out: &mut impl Write, terminal : bool) -> Result<()
         (Some(FetcherFunction::Fetchzip), ..) => Fetchzip.into(),
 
         (None, ..) => match opts.fallback {
+            // fallback for builtins
+            FetcherFunction::BuiltinsFetchClosure => BuiltinsFetchClosure.into(),
             FetcherFunction::BuiltinsFetchGit => BuiltinsFetchGit.into(),
+            FetcherFunction::BuiltinsFetchTarball => BuiltinsFetchTarball.into(),
+            FetcherFunction::BuiltinsFetchTree => BuiltinsFetchTree(TreeType::Git).into(),
+            FetcherFunction::BuiltinsFetchurl => BuiltinsFetchurl.into(),
+
             FetcherFunction::FetchCrate => {
                 bail!("fetchCrate only supports crates.io and lib.rs");
             }
@@ -302,4 +328,19 @@ fn is_archive(path: &str) -> bool {
         Some(_) if exts.next() == Some("tar") => true,
         _ => false,
     }
+}
+
+/// pick a builtin fetcher from the URL (used by --only-builtins)
+fn builtin_for_url<'a>(host: Option<&str>, path: &str) -> Result<FetcherDispatch<'a>> {
+    Ok(if path.ends_with(".diff") || path.ends_with(".patch") {
+        BuiltinsFetchurl.into()
+    } else if is_archive(path) {
+        BuiltinsFetchTarball.into()
+    } else if let Some(host @ ("crates.io" | "lib.rs" | "hex.pm" | "pypi.org")) = host {
+        bail!("no builtin fetcher for {host}")
+    } else if host == Some("github.com") {
+        BuiltinsFetchTree(TreeType::GitHub).into()
+    } else {
+        BuiltinsFetchGit.into()
+    })
 }
